@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>סימולטור עלויות AWS — מכללת הרצוג</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:        #0f1117;
+    --surface:   #181c27;
+    --surface2:  #1f2436;
+    --border:    #2a3048;
+    --border2:   #333d5a;
+    --text:      #e8ecf5;
+    --text2:     #8892b0;
+    --text3:     #5a6480;
+    --accent:    #4fffb0;
+    --accent2:   #00c9ff;
+    --warn:      #ff9f43;
+    --danger:    #ff6b6b;
+    --mono:      'IBM Plex Mono', monospace;
+    --sans:      'Heebo', sans-serif;
+    --radius:    10px;
+    --radius-sm: 6px;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 14px; line-height: 1.6;
+    min-height: 100vh; padding: 24px 20px 48px;
+  }
+  .header {
+    max-width: 1100px; margin: 0 auto 28px;
+    display: flex; justify-content: space-between; align-items: flex-end;
+    gap: 16px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--border); padding-bottom: 20px;
+  }
+  .header-title { font-size: 22px; font-weight: 600; letter-spacing: -.3px; }
+  .header-title span { color: var(--accent); }
+  .header-sub { font-size: 12px; color: var(--text2); margin-top: 4px; }
+  .badge-aws {
+    background: linear-gradient(135deg,#ff9f43,#ff6b35); color:#fff;
+    font-size:11px; font-weight:600; padding:3px 10px; border-radius:20px; letter-spacing:.5px;
+  }
+  .scope-toggle { display:flex; border:1px solid var(--border2); border-radius:var(--radius-sm); overflow:hidden; }
+  .scope-toggle button {
+    padding:8px 18px; font-size:12px; font-family:var(--sans);
+    background:transparent; border:none; cursor:pointer; color:var(--text2); transition:all .2s;
+  }
+  .scope-toggle button.active { background:var(--accent); color:#0f1117; font-weight:600; }
+  .main { max-width:1100px; margin:0 auto; display:flex; flex-direction:column; gap:20px; }
+  .summary-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+  .summary-card {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--radius); padding:16px; position:relative; overflow:hidden;
+  }
+  .summary-card::before {
+    content:''; position:absolute; top:0; left:0; right:0; height:2px;
+    background:var(--card-accent, var(--border2));
+  }
+  .summary-card.c1{--card-accent:var(--accent2);}
+  .summary-card.c2{--card-accent:var(--warn);}
+  .summary-card.c3{--card-accent:var(--accent);}
+  .summary-card.c4{--card-accent:#a78bfa;}
+  .sc-label { font-size:11px; color:var(--text2); text-transform:uppercase; letter-spacing:.06em; }
+  .sc-value { font-size:26px; font-weight:600; font-family:var(--mono); margin:6px 0 2px; }
+  .sc-value.green{color:var(--accent);} .sc-value.blue{color:var(--accent2);}
+  .sc-value.amber{color:var(--warn);}   .sc-value.purple{color:#a78bfa;}
+  .sc-sub { font-size:11px; color:var(--text3); }
+  .two-col { display:grid; grid-template-columns:410px 1fr; gap:20px; }
+  .panel {
+    background:var(--surface); border:1px solid var(--border);
+    border-radius:var(--radius); padding:20px;
+  }
+  .panel-title {
+    font-size:11px; font-weight:600; color:var(--text2);
+    text-transform:uppercase; letter-spacing:.08em; margin-bottom:16px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .panel-title::after { content:''; flex:1; height:1px; background:var(--border); }
+  .model-pills { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+  .mpill {
+    flex:1; min-width:100px; padding:10px 12px;
+    border-radius:var(--radius-sm); border:1px solid var(--border2);
+    cursor:pointer; background:var(--surface2); color:var(--text2); transition:all .18s;
+  }
+  .mpill:hover { border-color:var(--text3); color:var(--text); }
+  .mpill.active { border-color:var(--accent); color:var(--accent); background:rgba(79,255,176,.08); }
+  .mpill-name { font-size:12px; font-weight:600; }
+  .mpill-price { font-size:10px; opacity:.75; margin-top:2px; font-family:var(--mono); }
+  .model-badge {
+    display:inline-block; font-size:9px; padding:1px 5px;
+    border-radius:10px; margin-right:4px; font-weight:600;
+  }
+  .mb-green{background:rgba(79,255,176,.2);color:var(--accent);}
+  .mb-blue {background:rgba(0,201,255,.2); color:var(--accent2);}
+  .model-note {
+    font-size:11px; color:var(--text2); background:var(--surface2);
+    border:1px solid var(--border); border-radius:var(--radius-sm);
+    padding:8px 12px; margin-bottom:16px; line-height:1.5;
+  }
+  .divider { border:none; border-top:1px solid var(--border); margin:14px 0; }
+  .user-group {
+    border:1px solid var(--border); border-radius:var(--radius-sm);
+    margin-bottom:10px; background:var(--surface2); overflow:hidden;
+  }
+  .ug-header { display:flex; align-items:center; gap:10px; padding:10px 12px; }
+  .ug-icon {
+    width:34px; height:34px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center;
+    font-size:13px; font-weight:600; flex-shrink:0;
+  }
+  .ug-icon.students{background:rgba(0,201,255,.15);color:var(--accent2);}
+  .ug-icon.staff   {background:rgba(79,255,176,.15);color:var(--accent);}
+  .ug-title{font-size:13px;font-weight:500;}
+  .ug-info {font-size:11px;color:var(--text2);margin-top:1px;}
+  .ug-body { padding:0 12px 10px; }
+  .slider-row { display:flex; align-items:center; gap:10px; margin-bottom:7px; }
+  .slider-row label { font-size:11px; color:var(--text2); min-width:160px; }
+  .slider-row input[type=range] {
+    flex:1; -webkit-appearance:none; height:3px;
+    background:var(--border2); border-radius:2px; outline:none; cursor:pointer;
+  }
+  .slider-row input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance:none; width:14px; height:14px; border-radius:50%;
+    background:var(--accent); cursor:pointer; border:2px solid var(--bg); transition:transform .15s;
+  }
+  .slider-row input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2);}
+  .slider-row.count input[type=range]::-webkit-slider-thumb{background:var(--accent2);}
+  .slider-val {
+    font-size:11px; font-weight:500; font-family:var(--mono);
+    min-width:52px; text-align:right; color:var(--text);
+  }
+  .breakdown-row {
+    display:flex; justify-content:space-between; align-items:center;
+    padding:5px 0; border-bottom:1px solid var(--border); gap:8px;
+  }
+  .breakdown-row:last-child{border-bottom:none;}
+  .br-label{font-size:11px;color:var(--text2);}
+  .br-val{font-size:11px;font-weight:500;font-family:var(--mono);color:var(--text);white-space:nowrap;}
+  .br-val.total{color:var(--accent);font-size:13px;}
+  .bar-item{margin-bottom:8px;}
+  .bar-header{display:flex;justify-content:space-between;font-size:11px;color:var(--text2);margin-bottom:3px;}
+  .bar-header span:last-child{font-family:var(--mono);font-weight:500;color:var(--text);}
+  .bar-track{height:6px;background:var(--surface2);border-radius:3px;overflow:hidden;}
+  .bar-fill{height:100%;border-radius:3px;transition:width .4s cubic-bezier(.25,.8,.25,1);}
+  .scenarios-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;}
+  .scenario-card{
+    background:var(--surface2);border:1px solid var(--border);
+    border-radius:var(--radius-sm);padding:12px;
+  }
+  .scenario-card.full{border-color:rgba(79,255,176,.35);}
+  .sc-name{font-size:11px;color:var(--text2);white-space:pre-line;line-height:1.5;margin-bottom:6px;}
+  .sc-mo{font-size:16px;font-weight:600;font-family:var(--mono);}
+  .sc-mo span{font-size:10px;font-weight:400;color:var(--text3);}
+  .sc-yr{font-size:11px;font-family:var(--mono);margin-top:2px;}
+  .sc-dau{font-size:10px;color:var(--text3);margin-top:3px;}
+  .footer {
+    max-width:1100px; margin:28px auto 0; font-size:11px; color:var(--text3);
+    border-top:1px solid var(--border); padding-top:16px;
+    display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px;
+  }
+  @media(max-width:900px){
+    .summary-grid{grid-template-columns:repeat(2,1fr);}
+    .two-col{grid-template-columns:1fr;}
+    .scenarios-grid{grid-template-columns:repeat(2,1fr);}
+  }
+  @media(max-width:600px){
+    .summary-grid{grid-template-columns:1fr 1fr;}
+    .scenarios-grid{grid-template-columns:1fr 1fr;}
+    body{padding:16px 12px 40px;}
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div>
+    <div class="header-title">סימולטור עלויות <span>AWS Bedrock</span></div>
+    <div class="header-sub" id="headerSub">מכללת הרצוג · Jeen AI · Claude 4.x</div>
+  </div>
+  <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+    <span class="badge-aws">AWS Bedrock</span>
+    <div class="scope-toggle" id="scopeSeg">
+      <button class="active" onclick="setScope('poc')">POC — אתר אחד</button>
+      <button onclick="setScope('full')">מלא — 5 אתרים</button>
+    </div>
+  </div>
+</div>
+
+<div class="main">
+
+  <div class="summary-grid">
+    <div class="summary-card c1">
+      <div class="sc-label">משתמשים פעילים ביום</div>
+      <div class="sc-value blue" id="mDAU">—</div>
+      <div class="sc-sub" id="mDAUSub">—</div>
+    </div>
+    <div class="summary-card c2">
+      <div class="sc-label">תשתית חודשית</div>
+      <div class="sc-value amber" id="mInfra">—</div>
+      <div class="sc-sub">ECS · RDS · S3 · ALB</div>
+    </div>
+    <div class="summary-card c4">
+      <div class="sc-label">טוקנים חודשיים</div>
+      <div class="sc-value purple" id="mTokens">—</div>
+      <div class="sc-sub" id="tokenSubLabel">—</div>
+    </div>
+    <div class="summary-card c3">
+      <div class="sc-label">סה"כ חודשי / שנתי</div>
+      <div class="sc-value green" id="mTotal">—</div>
+      <div class="sc-sub" id="yTotal" style="color:var(--accent);font-family:var(--mono);font-size:12px;">—</div>
+    </div>
+  </div>
+
+  <div class="two-col">
+
+    <div class="panel">
+
+      <div class="panel-title">מודל AWS Bedrock</div>
+      <div class="model-pills" id="modelPills">
+        <div class="mpill" data-model="haiku45" onclick="selectModel('haiku45')">
+          <div class="mpill-name"><span class="model-badge mb-green">חסכוני</span>Haiku 4.5</div>
+          <div class="mpill-price">$1 / $5 /1M tok</div>
+        </div>
+        <div class="mpill active" data-model="sonnet46" onclick="selectModel('sonnet46')">
+          <div class="mpill-name"><span class="model-badge mb-green">מומלץ</span>Sonnet 4.6</div>
+          <div class="mpill-price">$3 / $15 /1M tok</div>
+        </div>
+        <div class="mpill" data-model="opus46" onclick="selectModel('opus46')">
+          <div class="mpill-name"><span class="model-badge mb-blue">חזק</span>Opus 4.6</div>
+          <div class="mpill-price">$5 / $25 /1M tok</div>
+        </div>
+      </div>
+      <div class="model-note" id="modelNote">—</div>
+
+      <hr class="divider">
+      <div class="panel-title">קהל משתמשים</div>
+
+      <!-- Students -->
+      <div class="user-group">
+        <div class="ug-header">
+          <div class="ug-icon students">ס</div>
+          <div>
+            <div class="ug-title">סטודנטים — <span id="stuTotalLabel" style="font-family:var(--mono);color:var(--accent2)">2,000</span></div>
+            <div class="ug-info" id="stuInfo">—</div>
+          </div>
+        </div>
+        <div class="ug-body">
+          <div class="slider-row count">
+            <label>מספר סטודנטים</label>
+            <input type="range" id="stuTotal" min="100" max="10000" step="100" value="2000" oninput="recalc()">
+            <span class="slider-val" id="stuTotalV">2,000</span>
+          </div>
+          <div class="slider-row">
+            <label>אחוז שימוש יומי</label>
+            <input type="range" id="stuRate" min="1" max="60" step="1" value="5" oninput="recalc()">
+            <span class="slider-val" id="stuRateV">5%</span>
+          </div>
+          <div class="slider-row">
+            <label>שאילתות ליום (לסטודנט)</label>
+            <input type="range" id="stuQ" min="1" max="30" step="1" value="2" oninput="recalc()">
+            <span class="slider-val" id="stuQV">2</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Staff -->
+      <div class="user-group">
+        <div class="ug-header">
+          <div class="ug-icon staff">ס</div>
+          <div>
+            <div class="ug-title">סגל — <span id="staffTotalLabel" style="font-family:var(--mono);color:var(--accent)">250</span></div>
+            <div class="ug-info" id="staffInfo">—</div>
+          </div>
+        </div>
+        <div class="ug-body">
+          <div class="slider-row count">
+            <label>מספר אנשי סגל</label>
+            <input type="range" id="staffTotal" min="10" max="2000" step="10" value="250" oninput="recalc()">
+            <span class="slider-val" id="staffTotalV">250</span>
+          </div>
+          <div class="slider-row">
+            <label>אחוז שימוש יומי</label>
+            <input type="range" id="staffRate" min="5" max="90" step="5" value="20" oninput="recalc()">
+            <span class="slider-val" id="staffRateV">20%</span>
+          </div>
+          <div class="slider-row">
+            <label>שאילתות ליום (לאיש סגל)</label>
+            <input type="range" id="staffQ" min="1" max="40" step="1" value="3" oninput="recalc()">
+            <span class="slider-val" id="staffQV">3</span>
+          </div>
+        </div>
+      </div>
+
+      <hr class="divider">
+      <div class="panel-title">פרמטרי טוקנים (RAG)</div>
+      <div class="slider-row">
+        <label>קלט לשאילתה (טוקנים)</label>
+        <input type="range" id="itok" min="500" max="8000" step="100" value="2500" oninput="recalc()">
+        <span class="slider-val" id="itokV">2,500</span>
+      </div>
+      <div class="slider-row">
+        <label>פלט לשאילתה (טוקנים)</label>
+        <input type="range" id="otok" min="100" max="2000" step="50" value="500" oninput="recalc()">
+        <span class="slider-val" id="otokV">500</span>
+      </div>
+
+    </div>
+
+    <div class="panel">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <div class="panel-title" style="margin:0">פירוט תשתית AWS</div>
+        <span id="scopeTag" style="font-size:11px;padding:3px 10px;border-radius:20px;border:1px solid var(--border2);color:var(--text2)">POC × 1 אתר</span>
+      </div>
+      <div id="infraBreakdown"></div>
+      <div class="breakdown-row" style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border2);border-bottom:none">
+        <span style="font-size:12px;font-weight:600;">סה"כ תשתית חודשי</span>
+        <span class="br-val total" id="infraTotal">—</span>
+      </div>
+      <hr class="divider" style="margin-top:16px">
+      <div class="panel-title">התפלגות עלויות</div>
+      <div id="barChart"></div>
+    </div>
+
+  </div>
+
+  <div class="panel">
+    <div class="panel-title">תרחישי גדילה</div>
+    <div class="scenarios-grid" id="scenarios"></div>
+    <div style="font-size:10px;color:var(--text3);margin-top:12px;">
+      * תשתית POC = $850/mo · תשתית 5 אתרים = $2,380/mo (×2.8) · כל המחירים בדולר ארה"ב לפני מע"מ
+    </div>
+  </div>
+
+</div>
+
+<div class="footer">
+  <span>סימולטור עלויות AWS Bedrock · פרויקט בינה ודעת · Jeen AI</span>
+  <span>Claude 4.x Models · עלויות להערכה בלבד</span>
+</div>
+
+<script>
+const MODELS = {
+  haiku45:  { in:1,  out:5,  label:'Claude Haiku 4.5',  note:'מודל מהיר וחסכוני — מתאים לשאילתות RAG פשוטות ושאילתות בנפח גבוה. כ-3x זול מ-Sonnet 4.6 עם איכות קרובה לשלב POC.' },
+  sonnet46: { in:3,  out:15, label:'Claude Sonnet 4.6', note:'ברירת המחדל המומלצת לייצור — ביצועים קרובים ל-Opus 4.6 במחיר נמוך משמעותית. המודל המאוזן ביותר עבור RAG אקדמי.' },
+  opus46:   { in:5,  out:25, label:'Claude Opus 4.6',   note:'המודל החזק ביותר — לשאילתות מורכבות, סוכנים מרובי-שלבים ועבודת מחקר מעמיקה. מתאים לאנשי סגל בשימוש אינטנסיבי.' }
+};
+
+const INFRA_BASE = [
+  { name:'Auth Gateway (1vCPU/4GB)',            cost:60,  cat:'compute' },
+  { name:'Playground — ממשק ראשי (1vCPU/4GB)', cost:60,  cat:'compute' },
+  { name:'Data Integration (1vCPU/4GB)',         cost:60,  cat:'compute' },
+  { name:'Agents FE (2vCPU/4GB)',                cost:100, cat:'compute' },
+  { name:'Agents BE (2vCPU/4GB)',                cost:100, cat:'compute' },
+  { name:'Agents Nginx + Airflow + Grafana',     cost:75,  cat:'compute' },
+  { name:'CSV + Doc + PyMuPDF Parsers',          cost:100, cat:'compute' },
+  { name:'Queue Service (1vCPU/2GB)',            cost:50,  cat:'compute' },
+  { name:'Marker Parser — GPU (g4dn spot ~20%)', cost:90,  cat:'gpu'     },
+  { name:'RDS PostgreSQL (db.t3.medium, 32GB)',  cost:75,  cat:'db'      },
+  { name:'S3 Blob Storage (10GB)',               cost:5,   cat:'storage' },
+  { name:'Application Load Balancer',            cost:50,  cat:'network' },
+  { name:'Bedrock API / NAT Gateway',            cost:25,  cat:'network' }
+]; // sum = 850
+
+const SCALE5 = 2.8;
+const CAT_COLORS = { compute:'#00c9ff', gpu:'#ff6b6b', db:'#4fffb0', storage:'#888', network:'#ff9f43' };
+const CAT_LABELS = { compute:'Compute (ECS Fargate)', gpu:'GPU Processing', db:'RDS PostgreSQL', storage:'S3 Storage', network:'Network / LB' };
+
+let scope = 'poc', modelKey = 'sonnet46';
+
+function setScope(s) {
+  scope = s;
+  document.querySelectorAll('#scopeSeg button').forEach((b,i) =>
+    b.classList.toggle('active', (i===0&&s==='poc')||(i===1&&s==='full')));
+  recalc();
+}
+
+function selectModel(k) {
+  modelKey = k;
+  document.querySelectorAll('.mpill').forEach(p => p.classList.toggle('active', p.dataset.model===k));
+  recalc();
+}
+
+function fmt(n) { return '$' + Math.round(n).toLocaleString('he-IL'); }
+
+function calcTotal(stuN, staffN, sr, fr, sq, fq, itok, otok, m, sites) {
+  const sDAU = Math.round(stuN  * sr / 100);
+  const fDAU = Math.round(staffN * fr / 100);
+  const qMonth = (sDAU*sq + fDAU*fq) * 30 * sites;
+  const base  = INFRA_BASE.reduce((a,c) => a+c.cost, 0);
+  const infra = sites===1 ? base : Math.round(base * SCALE5);
+  const tok   = qMonth * itok/1e6 * m.in + qMonth * otok/1e6 * m.out;
+  return { dau:sDAU+fDAU, sDAU, fDAU, qMonth, infra, tok, total:infra+tok };
+}
+
+function recalc() {
+  const stuN  = +document.getElementById('stuTotal').value;
+  const staffN = +document.getElementById('staffTotal').value;
+  const sr    = +document.getElementById('stuRate').value;
+  const fr    = +document.getElementById('staffRate').value;
+  const sq    = +document.getElementById('stuQ').value;
+  const fq    = +document.getElementById('staffQ').value;
+  const itok  = +document.getElementById('itok').value;
+  const otok  = +document.getElementById('otok').value;
+  const m     = MODELS[modelKey];
+
+  document.getElementById('stuTotalLabel').textContent  = stuN.toLocaleString();
+  document.getElementById('staffTotalLabel').textContent = staffN.toLocaleString();
+  document.getElementById('stuTotalV').textContent  = stuN.toLocaleString();
+  document.getElementById('staffTotalV').textContent = staffN.toLocaleString();
+  document.getElementById('stuRateV').textContent   = sr + '%';
+  document.getElementById('staffRateV').textContent = fr + '%';
+  document.getElementById('stuQV').textContent  = sq;
+  document.getElementById('staffQV').textContent = fq;
+  document.getElementById('itokV').textContent  = itok.toLocaleString();
+  document.getElementById('otokV').textContent  = otok.toLocaleString();
+  document.getElementById('modelNote').textContent = m.note;
+  document.getElementById('headerSub').textContent =
+    stuN.toLocaleString() + ' סטודנטים · ' + staffN.toLocaleString() + ' אנשי סגל · Jeen AI · Claude 4.x';
+
+  const sDAU = Math.round(stuN  * sr / 100);
+  const fDAU = Math.round(staffN * fr / 100);
+  document.getElementById('stuInfo').textContent   = sDAU + ' פעילים ביום × ' + sq + ' שאילתות = ' + (sDAU*sq).toLocaleString() + '/יום';
+  document.getElementById('staffInfo').textContent = fDAU + ' פעילים ביום × ' + fq + ' שאילתות = ' + (fDAU*fq).toLocaleString() + '/יום';
+
+  const sites = scope==='poc' ? 1 : 5;
+  const r = calcTotal(stuN, staffN, sr, fr, sq, fq, itok, otok, m, sites);
+
+  document.getElementById('mDAU').textContent    = r.dau.toLocaleString();
+  document.getElementById('mDAUSub').textContent = r.sDAU + ' סטודנטים + ' + r.fDAU + ' סגל';
+  document.getElementById('mInfra').textContent  = fmt(r.infra);
+  document.getElementById('mTokens').textContent = fmt(r.tok);
+  document.getElementById('tokenSubLabel').textContent = m.label + ' · ' + r.qMonth.toLocaleString() + ' שאילתות/חודש';
+  document.getElementById('mTotal').textContent  = fmt(r.total);
+  document.getElementById('yTotal').textContent  = fmt(r.total * 12) + ' / שנה';
+  document.getElementById('scopeTag').textContent = scope==='poc' ? 'POC × 1 אתר' : 'ייצור × 5 אתרים';
+
+  const items = scope==='poc' ? INFRA_BASE : INFRA_BASE.map(i=>({...i,cost:Math.round(i.cost*SCALE5)}));
+  const infraCost = items.reduce((a,c)=>a+c.cost,0);
+
+  document.getElementById('infraBreakdown').innerHTML =
+    items.map(i=>`<div class="breakdown-row"><span class="br-label">${i.name}</span><span class="br-val">${fmt(i.cost)}/mo</span></div>`).join('');
+  document.getElementById('infraTotal').textContent = fmt(infraCost)+'/mo';
+
+  const cats = {compute:0,gpu:0,db:0,storage:0,network:0};
+  items.forEach(i=>cats[i.cat]+=i.cost);
+  document.getElementById('barChart').innerHTML = Object.entries(cats).map(([k,v])=>{
+    const pct = Math.round(v/infraCost*100);
+    return `<div class="bar-item">
+      <div class="bar-header"><span>${CAT_LABELS[k]}</span><span>${fmt(v)}</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${pct}%;background:${CAT_COLORS[k]}"></div></div>
+    </div>`;
+  }).join('');
+
+  const scens = [
+    { label:'POC\n(בדיקות)',     sr:3,  fr:10, sq:2,   fq:2,   s:1, mo:1  },
+    { label:'השקה\n(1 אתר)',     sr:10, fr:25, sq:sq,  fq:fq,  s:1, mo:6  },
+    { label:'שגרה\n(1 אתר)',     sr:sr, fr:fr, sq:sq,  fq:fq,  s:1, mo:12 },
+    { label:'שגרה\n(5 אתרים)',   sr:sr, fr:fr, sq:sq,  fq:fq,  s:5, mo:12 },
+    { label:'צמיחה\n(5 אתרים)', sr:Math.min(sr*1.5,70), fr:Math.min(fr*1.5,90), sq:sq+1, fq:fq+2, s:5, mo:12 }
+  ];
+
+  document.getElementById('scenarios').innerHTML = scens.map(sn => {
+    const rv = calcTotal(stuN, staffN, sn.sr, sn.fr, sn.sq, sn.fq, itok, otok, m, sn.s);
+    const isFull = sn.s===5;
+    return `<div class="scenario-card ${isFull?'full':''}">
+      <div class="sc-name">${sn.label}</div>
+      <div class="sc-mo" style="color:${isFull?'var(--accent)':'var(--text)'}">${fmt(rv.total)}<span>/mo</span></div>
+      <div class="sc-yr" style="color:${isFull?'var(--accent)':'var(--text2)'}">${sn.mo} חודשים: ${fmt(rv.total*sn.mo)}</div>
+      <div class="sc-dau">${rv.dau} DAU</div>
+    </div>`;
+  }).join('');
+}
+
+recalc();
+</script>
+</body>
+</html>
